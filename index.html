@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>16-bit pipeline · Clock trace</title>
+<style>
+  :root { color-scheme:dark; --muted:#a5bbd1; --mint:#57dfc9; --edge:#263c52; --panel:#0b1826 }
+  * { box-sizing:border-box }
+  body { margin:0; background:#060f1a; color:#e5eff9; font:16px/1.5 system-ui,sans-serif }
+  main { max-width:1160px; margin:auto; padding:clamp(20px,4vw,48px) clamp(14px,4vw,32px) }
+  h1 { font-size:clamp(32px,5vw,50px); line-height:1.1; margin:12px 0; letter-spacing:-.04em }
+  p { margin:0 0 18px; color:var(--muted) }
+  small,output,code { font:15px/1.5 ui-monospace,Consolas,monospace }
+  small { font-size:13px; letter-spacing:.12em; color:var(--mint) }
+  header,section,nav { display:flex; flex-wrap:wrap; align-items:center; gap:14px }
+  header { justify-content:space-between; gap:0 24px }
+  label,button { cursor:pointer; background:var(--panel); color:inherit; border:1px solid var(--edge); padding:9px 16px; border-radius:8px; font-size:15px }
+  input { accent-color:var(--mint); cursor:pointer; vertical-align:middle }
+  button:hover:enabled,label:hover { border-color:var(--mint) }
+  button:disabled { opacity:.4; cursor:default }
+  #next { background:var(--mint); color:#122432; font-weight:600 }
+  #chart { width:100%; margin:20px 0 10px; overflow-x:auto; background:var(--panel); border:1px solid var(--edge); border-radius:16px }
+  svg { display:block; margin:auto; height:auto; width:100%; min-width:730px }
+  .legend { font-size:14px; display:flex; flex-wrap:wrap; gap:6px 18px }
+  .legend b, output { color:var(--mint) }
+  .warning, .legend span:last-child { color:#ffb06d }
+  #clock { flex:1 0 140px; height:32px }
+  #note { color:#e5eff9; margin:14px 0 }
+  section { padding-top:16px; border-top:1px solid var(--edge); gap:8px }
+  code { flex:1; min-width:93px; padding:10px 12px; border-radius:6px; background:var(--panel); color:var(--muted) }
+  strong { display:block; font-size:18px; color:#e5eff9 }
+  .new { color:var(--mint) }
+  footer { margin-top:20px; font-size:14px; color:var(--muted) }
+  @media (max-width:600px) { #clock { flex-basis:100%; order:4 } nav { justify-content:space-between; gap:6px } label { margin-top:8px } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <small>16-BIT PROCESSOR / TIMING LAB</small>
+      <h1>Where does the pipeline wait?</h1>
+    </div>
+    <label><input type="checkbox" checked id="forward"> Forward results</label>
+  </header>
+  <div id="chart" tabindex="0" aria-label="Scrollable instruction timeline"></div>
+  <p class="legend">
+    <span><b>F</b> Fetch</span><span><b>D</b> Decode</span><span><b>X</b> Execute</span>
+    <span><b>M</b> Memory</span><span><b>W</b> Writeback</span><span>! Decode stalled</span>
+  </p>
+  <nav aria-label="Clock controls">
+    <button id="back" type="button">← Back</button>
+    <output id="count" for="clock"></output>
+    <input id="clock" type="range" aria-label="Clock cycle" min="1" max="11" value="7">
+    <button id="next" type="button">Next →</button>
+  </nav>
+  <p id="note" aria-live="polite"></p>
+  <section id="state" aria-label="Register values and memory word zero after this cycle"></section>
+  <footer>Highlighted values changed this cycle. Toggle forwarding to compare the same six instructions. The clock counts come from a five-stage teaching model.</footer>
+</main>
+<script src="lab.js"></script>
+<script>
+  const get = id => document.getElementById(id);
+  const forward = get('forward');
+  const clock = get('clock');
+  let trace;
+  function render() {
+    const n = Number(clock.value) - 1;
+    const current = trace.cycles[n];
+    const previous = trace.cycles[n - 1];
+    const chart = get('chart');
+    chart.innerHTML = Trace16.diagram(trace, n);
+    const diagramWidth = 228 + 54 * trace.cycles.length;
+    const focus = (233 + n * 54) * chart.scrollWidth / diagramWidth;
+    chart.scrollLeft = Math.max(0, focus - chart.clientWidth * 0.65);
+    get('count').textContent = 'Cycle ' + (n + 1) + ' / ' + trace.cycles.length;
+    get('back').disabled = n === 0;
+    get('next').disabled = n === trace.cycles.length - 1;
+    get('note').textContent = current.notes.join(' · ') || 'No register or memory changes this cycle.';
+    get('state').innerHTML = [...current.regs, current.mem[0]].map((value, i) => {
+      const old = previous && (i === 8 ? previous.mem[0] : previous.regs[i]);
+      const title = i === 8 ? 'Mem[0]' : 'R' + i;
+      const cls = previous && old !== value ? 'new' : '';
+      return '<code>' + title + '<strong class="' + cls + '">' + Trace16.hex(value) + '</strong></code>';
+    }).join('');
+  }
+  function loadTrace() {
+    trace = Trace16.simulate(Trace16.sample, forward.checked);
+    clock.max = trace.cycles.length;
+    clock.value = Math.min(Number(clock.value), trace.cycles.length);
+    render();
+  }
+  get('back').onclick = () => { clock.stepDown(); render(); };
+  get('next').onclick = () => { clock.stepUp(); render(); };
+  forward.onchange = loadTrace;
+  clock.oninput = render;
+  loadTrace();
+</script>
+</body>
+</html>
